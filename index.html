@@ -858,6 +858,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
 
     <div id="pApp" class="hidden">
+      <div class="pbar hidden" id="pTabs" style="margin-bottom:12px"><button id="tabPl" class="pprim" onclick="tVer(false)">📋 Planillas</button><button id="tabTr" onclick="tVer(true)">💸 Transferencias</button></div>
+      <div id="pTransf" class="hidden">
+        <div class="pcard"><div class="pbar"><b style="flex:1">Transferencias BCP y planillas</b><input type="search" id="tBuscar" placeholder="🔍 Buscar trabajador o destino" oninput="tPintar()" style="max-width:260px"><button onclick="tCargar()">↻ Actualizar</button></div><div class="hint" id="tInfo"></div><div class="aviso" id="tMsg"></div></div>
+        <div class="kpis" id="tKpi"></div><div class="pbar" id="tFil" style="margin-bottom:12px"></div><div id="tLista"></div>
+      </div>
+      <div id="pPlanillas">
       <div class="pcard pbar">
         <span class="pbar" style="flex-wrap:nowrap"><span>Del</span><input type="date" id="pDesde" onchange="pCargar()" style="width:160px"><span>al</span><input type="date" id="pHasta" onchange="pCargar()" style="width:160px"></span>
         <span class="pbar" style="flex-wrap:nowrap"><button onclick="pAtajo('semanal')">Esta semana</button><button onclick="pAtajo('quincenal')">Quincena</button><button onclick="pAtajo('mensual')">Mes</button></span>
@@ -889,6 +895,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <div style="overflow-x:auto;margin-top:8px"><table class="pt">
           <thead><tr><th>Trabajador</th><th>Cargo</th><th class="r">Planillas</th><th class="r">Días</th><th class="r">Total S/</th><th class="r">Aprobado S/</th><th class="r">Pagado S/</th></tr></thead>
           <tbody id="pResumen"></tbody></table></div>
+      </div>
       </div>
     </div>
   </div>
@@ -939,6 +946,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .falta { display: inline-flex; align-items: center; gap: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 16px; padding: 4px 10px; margin: 6px 6px 0 0; font-size: 13px; }
   #rrhh .falta button { padding: 0 7px; font-size: 13px; border-radius: 50%; }
   .pt a { color: #1d4ed8; cursor: pointer; }
+  .tcab { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; } .tst { font-size: 12px; font-weight: bold; padding: 3px 9px; border-radius: 12px; white-space: nowrap; }
+  .tDEBE { background: #fee2e2; color: #991b1b; } .tREVISAR { background: #fef3c7; color: #78350f; } .tALDIA { background: #dcfce7; color: #14532d; }
+  .tm { font-size: 14px; margin: 6px 0; } .tf { color: #b91c1c; } .ta { font-size: 13px; padding: 6px 9px; border-radius: 6px; margin-top: 5px; overflow-wrap: anywhere; } .ta b { display: block; }
+  .ta-r { background: #fef2f2; } .ta-r b { color: #991b1b; } .ta-a { background: #fffbeb; } .ta-a b { color: #78350f; } .ta-b { background: #eff6ff; } .ta-b b { color: #1e40af; } .ta-g { background: #f1f5f9; } .ta-v { background: #f0fdf4; }
+  .twa { background: #12753f; color: #fff; text-decoration: none; font-size: 14px; font-weight: bold; padding: 10px 12px; border-radius: 8px; } .tmsg { white-space: pre-wrap; background: #f1f5f9; border-radius: 8px; padding: 10px; font-size: 13px; margin-top: 8px; } tr.tsin { background: #fee2e2; }
   .pt a.pdel { color: #b91c1c; font-size: 12px; display: inline-block; margin-top: 8px; white-space: nowrap; }
 </style>
 
@@ -950,6 +962,105 @@ function pDM(iso) { const p = String(iso).split('-'); return p[2] + '/' + p[1]; 
 function pDMA(iso) { const p = String(iso).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
 function pFecha(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
 async function papi(fn, body) { const j = await api(fn, Object.assign({ p_usuario: P_USER, p_clave: P_CLAVE }, body)); if (j && j.error) throw new Error(j.error); return j; }
+
+const TRF = (() => {
+const CIUDADES={AREQUIPA:/AREQUI?PA|AQP/,CHICLAYO:/CHI?(CI)?CLAYO|\bCIX\b/,PIURA:/PIURA/,TRUJILLO:/TRUJILLO/,PUCALLPA:/PUCALL?PA/,HUACHO:/HUACHO|REDONDOS/,CHANCAY:/CHANCAY|SAN FERNANDO/,HUARAL:/HUARAL|AUCALLAMA/,ICA:/\bICA\b/,IQUITOS:/IQUITOS/};
+const TOL=25,DIA=864e5;
+const ts=s=>Date.UTC(+s.slice(0,4),s.slice(5,7)-1,+s.slice(8,10)),dd=(a,b)=>Math.round((ts(a)-ts(b))/DIA);
+const mas=(s,n)=>new Date(ts(s)+n*DIA).toISOString().slice(0,10);
+const ciud=t=>Object.keys(CIUDADES).filter(c=>CIUDADES[c].test(t.toUpperCase()));
+const sol=n=>'S/ '+n.toFixed(2),f2=s=>s.slice(8)+'/'+s.slice(5,7);
+function cruzar(D,o){
+  const ini=o.inicio,out=[];
+  for(const w in D.W){
+    const T=D.T.filter(t=>t.w===w).map(t=>({...t,c:ciud(t.dest),p:[]}));
+    // Una planilla cuenta en el periodo si su último tramo de días seguidos empieza en él.
+    const P=D.P.filter(p=>p.w===w).map(p=>({...p,c:ciud(p.r.map(r=>r[1]).join(' ')),rem:p.total,t:[]})).filter(p=>{const f=p.r.map(r=>r[0]);let k=f.length-1;while(k>0&&dd(f[k],f[k-1])<=2)k--;p.ini=f.find(x=>x>=ini);return f[k]>=ini&&p.ini});
+    const pares=[];
+    for(const t of T)for(const p of P){
+      const fs=p.r.map(r=>r[0]).filter(f=>f>=ini),dist=Math.min(...fs.map(f=>Math.abs(dd(t.viaje,f)))),comun=t.c.some(c=>p.c.includes(c));
+      const s=(comun?40:p.c.length?-30:0)+(t.m===p.total?10:0)+(Math.abs(dd(t.viaje,p.ini))<=1?35:0)+(t.viaje===p.ini?10:0)-8*Math.max(0,dist-1)-.5*Math.abs(dd(t.viaje,p.ini));
+      if(s>10)pares.push({t,p,s,comun});
+    }
+    pares.sort((a,b)=>b.s-a.s);
+    for(const x of pares)if(!x.t.p.length&&x.p.rem>0&&x.t.m<=x.p.rem+TOL&&!(x.t.m<x.p.rem&&x.p.total<=x.t.m)){x.t.p=[x.p];x.p.t.push(x.t);x.p.rem-=x.t.m;x.t.otro=!x.comun&&x.p.c.length>0}
+    // Un viaje declarado en varias planillas de un día
+    for(const t of T.filter(t=>!t.p.length&&t.m>40)){const g=P.filter(p=>!p.t.length&&dd(p.desde,t.viaje)>=-1&&dd(p.desde,t.viaje)<=5),s=g.reduce((a,p)=>a+p.total,0);if(g.length>1&&Math.abs(s-t.m)<=TOL){t.p=g;g.forEach(p=>{p.t.push(t);p.rem=0})}}
+    const pag=T.reduce((a,t)=>a+t.m,0),pre=P.reduce((a,p)=>a+p.total,0),falta=pag-pre,debe=falta>0;
+    const pend=debe?T.filter(t=>!t.p.length):[],A=[];
+    for(const t of pend){
+      const vuelta=mas(t.viaje,Math.ceil(t.m/40)-1),atraso=dd(o.hoy,mas(vuelta,o.dias)),vence=mas(t.viaje,o.plazo);
+      t.atrasada=atraso>0;t.vence=vence;t.quedan=dd(vence,o.hoy);
+    }
+    if(!D.W[w].reg&&T.length)A.push(['r','Sin registro','No figura en el personal del aplicativo. Se registra con su primera planilla.']);
+    const at=pend.filter(t=>t.atrasada).length;
+    if(pend.length)A.push(['r','Transferencia sin planilla',pend.length+' por '+sol(pend.reduce((a,t)=>a+t.m,0))+(at?'; '+at+' con atraso':'')]);
+    const pv=pend.filter(t=>t.quedan<=20).sort((a,b)=>a.quedan-b.quedan)[0];
+    if(pv)A.push(['a','Plazo por vencer',pv.dest+' del '+f2(pv.viaje)+': se puede declarar hasta el '+f2(pv.vence)+' ('+pv.quedan+' días)']);
+    for(const t of T.filter(t=>t.p.length)){
+      if(t.otro)A.push(['a','Destino distinto','Transferencia dice '+t.dest+' ('+f2(t.pago)+'); la planilla '+t.p[0].num+' dice '+t.p[0].c.join(' y ')]);
+      if(t.p.some(p=>p.emp!==t.emp))A.push(['a','Empresa distinta','Pagó '+t.emp+' el '+f2(t.pago)+'; la planilla '+t.p[0].num+' es de '+t.p[0].emp]);
+      const ult=t.p[0].t[t.p[0].t.length-1]===t,s=t.p.reduce((a,p)=>a+p.total,0),q=t.p[0].t.reduce((a,x)=>a+x.m,0);
+      if(ult&&s!==q)A.push(['a','Monto distinto',(t.p.length>1?t.p.length+' planillas suman ':t.p[0].num+' suma ')+sol(s)+'; se transfirió '+sol(q)+' ('+t.dest+', '+f2(t.pago)+')']);
+    }
+    for(const t of pend)for(const x of T)if(x!==t&&t.m>40&&x.m===t.m&&x.dest===t.dest&&Math.abs(dd(x.viaje,t.viaje))<=2&&(x.p.length||x.viaje>t.viaje))A.push(['a','Posible pago repetido',t.dest+': '+sol(t.m)+' el '+[t.pago,x.pago].sort().map(f2).join(' y el ')+'. Confirma que fueron dos viajes']);
+    const st=P.filter(p=>!p.t.length);
+    if(st.length)A.push(['g','Planilla sin transferencia',st.map(p=>p.num+' ('+sol(p.total)+')').join(', ')]);
+    const pa=P.filter(p=>p.estado==='PENDIENTE');
+    if(pa.length)A.push(['b','Por aprobar',pa.length+' planilla(s) esperan tu revisión: '+pa.map(p=>p.num).join(', ')]);
+    const np=P.filter(p=>p.estado==='APROBADO'&&!p.pagado&&p.t.length);
+    if(np.length)A.push(['b','Falta marcar pagada',np.map(p=>p.num).join(', ')+': ya tiene transferencia']);
+    const rev=A.some(a=>a[0]==='a'||a[1]==='Por aprobar');
+    out.push({w,...D.W[w],T,P,pag,pre,falta,pend,A,estado:debe?'DEBE':rev?'REVISAR':'ALDIA'});
+  }
+  return out.sort((a,b)=>b.falta-a.falta);
+}
+const bon=s=>s.toLowerCase().replace(/(^|\s)(?!y\s)\S/g,c=>c.toUpperCase()).replace(/\bDsm\b/,'DSM');
+function mensaje(x){
+  const L=x.pend;if(!L.length)return x.falta>0?'Hola '+x.llama+', te saluda Enoc de RR.HH. Tus planillas de movilidad suman '+sol(x.pre)+' y se te transfirió '+sol(x.pag)+'. ¿Te falta declarar algún día? Gracias.':'';
+  const u=L.length===1;
+  return 'Hola '+x.llama+', te saluda Enoc de RR.HH. '+(u?'Te falta presentar tu planilla de movilidad de '+bon(L[0].dest)+', transferencia del '+f2(L[0].pago)+' ('+sol(L[0].m)+').':'Te falta presentar '+L.length+' planillas de movilidad:\n'+L.map(t=>'- '+bon(t.dest)+', transferencia del '+f2(t.pago)+' ('+sol(t.m)+')').join('\n'))+'\nPor favor, '+(u?'envíala':'envíalas')+' por el aplicativo. Si no hiciste '+(u?'ese viaje':'alguno de esos viajes')+', avísame. Gracias.';
+}
+
+const tok=s=>pNorm(s).split(/[^A-Z0-9]+/).filter(Boolean),dentro=(a,b)=>a.length>1&&a.every(x=>b.includes(x));
+function preparar(d){
+  const W={},T=[],P=[];
+  for(const t of d.transferencias){const w=t.dni||pNorm(t.trabajador);W[w]=W[w]||{nombre:t.trabajador,llama:t.saludo||'',cel:t.celular,dni:t.dni,reg:!!t.dni,tk:tok(t.trabajador)};T.push({id:t.id,w,pago:t.pago,viaje:t.viaje,dest:t.dest,m:Number(t.m),emp:t.emp,op:t.op})}
+  for(const p of d.planillas){
+    const k=tok(p.nombre);let w=W[p.dni]?p.dni:Object.keys(W).find(x=>dentro(k,W[x].tk)||dentro(W[x].tk,k)||(W[x].tk2||[]).some(y=>dentro(k,y)));
+    if(!w){w=p.dni;W[w]={nombre:p.nombre,llama:'',dni:p.dni,reg:true,tk:k}}
+    W[w].reg=true;(W[w].tk2=W[w].tk2||[]).push(k);
+    P.push({num:p.num,w,emp:p.emp,desde:p.desde,hasta:p.hasta,total:Number(p.total),estado:p.estado,pagado:p.pagado,r:p.rutas.map(r=>[r.fecha,r.destino,Number(r.monto)])});
+  }
+  return cruzar({W,T,P},{inicio:d.inicio,hoy:d.hoy,dias:d.dias,plazo:d.plazo}).filter(x=>x.T.length||x.P.length);
+}
+return {preparar,mensaje,sol,f2,bon};
+})();
+let T_DATA = null, T_LISTA = [], T_FIL = '', T_ABIERTO = new Set();
+const T_EST = { DEBE: 'Debe planilla', REVISAR: 'Por revisar', ALDIA: 'Al día' };
+function tVer(si) { $('pPlanillas').classList.toggle('hidden', si); $('pTransf').classList.toggle('hidden', !si); $('tabPl').classList.toggle('pprim', !si); $('tabTr').classList.toggle('pprim', si); if (si) tCargar(); else pCargar(); }
+async function tCargar() {
+  $('tMsg').textContent = 'Cargando…';
+  try { T_DATA = await papi('panel_transferencias', {}); T_LISTA = T_DATA.inicio ? TRF.preparar(T_DATA) : []; $('tMsg').textContent = T_DATA.inicio ? '' : 'Todavía no hay transferencias cargadas.'; tPintar(); }
+  catch (e) { $('tMsg').textContent = e.message; }
+}
+function tPintar() {
+  const R = T_LISTA, S = TRF.sol, suma = f => R.reduce((a, x) => a + f(x), 0), n = R.reduce((a, x) => a + x.T.length, 0);
+  $('tInfo').textContent = T_DATA.inicio ? 'Desde el ' + pDMA(T_DATA.inicio) + ' · ' + n + ' transferencias · Última carga: ' + T_DATA.cargado + ' · Atraso: ' + T_DATA.dias + ' días tras el retorno' : '';
+  $('tKpi').innerHTML = [['Transferido', S(suma(x => x.pag)), ''], ['Presentado', S(suma(x => x.pre)), ''], ['Falta sustentar', S(suma(x => Math.max(0, x.falta))), 'rojo'], ['Deben planilla', R.filter(x => x.estado === 'DEBE').length + ' de ' + R.length, 'rojo']].map(k => '<div class="kpi ' + k[2] + '"><div class="v">' + k[1] + '</div><div class="l">' + k[0] + '</div></div>').join('');
+  $('tFil').innerHTML = [['', 'Todos'], ...Object.entries(T_EST)].map(k => '<button class="' + (T_FIL === k[0] ? 'pprim' : '') + '" onclick="T_FIL=\'' + k[0] + '\';tPintar()">' + k[1] + ' (' + (k[0] ? R.filter(x => x.estado === k[0]).length : R.length) + ')</button>').join('');
+  const q = pNorm($('tBuscar').value), L = R.map((x, i) => [x, i]).filter(([x]) => (!T_FIL || x.estado === T_FIL) && (!q || pNorm(x.nombre).includes(q) || x.T.some(t => pNorm(t.dest).includes(q))));
+  $('tLista').innerHTML = L.map(([x, i]) => {
+    const m = TRF.mensaje(x), o = T_ABIERTO.has(x.w), cel = String(x.cel || '').replace(/\D/g, '').slice(-9);
+    return '<div class="pcard"><div class="tcab"><b>' + pEsc(x.nombre) + '</b><span class="tst t' + x.estado + '">' + T_EST[x.estado] + '</span></div>' +
+      '<div class="tm">Transferido <b>' + S(x.pag) + '</b> · Presentado <b>' + S(x.pre) + '</b>' + (x.falta > 0 ? ' · <span class="tf">Falta <b>' + S(x.falta) + '</b></span>' : '') + '</div>' +
+      (x.A.length ? x.A : [['v', 'Todo conforme', 'Lo presentado cubre lo transferido.']]).map(a => '<div class="ta ta-' + a[0] + '"><b>' + pEsc(a[1]) + '</b> ' + pEsc(a[2]) + '</div>').join('') +
+      '<div class="pbar" style="margin-top:10px">' + (m ? '<a class="twa" target="_blank" rel="noopener" href="https://wa.me/' + (cel.length === 9 ? '51' + cel : '') + '?text=' + encodeURIComponent(m) + '">Avisar por WhatsApp</a><button onclick="tCopiar(' + i + ',this)">Copiar mensaje</button>' : '') + '<button onclick="tDetalle(' + i + ')">' + (o ? 'Ocultar detalle' : 'Ver detalle') + '</button></div>' +
+      (o ? (m ? '<div class="tmsg">' + pEsc(m) + '</div>' : '') + (x.T.length ? '<div style="overflow-x:auto;margin-top:8px"><table class="pt"><thead><tr><th>Transferencia</th><th>N° operación</th><th>Destino</th><th class="r">Monto S/</th><th>Planilla</th></tr></thead><tbody>' + x.T.map(t => '<tr' + (t.p.length ? '' : ' class="tsin"') + '><td>' + TRF.f2(t.pago) + '</td><td>' + pEsc(t.op) + '</td><td>' + pEsc(TRF.bon(t.dest)) + '</td><td class="r">' + t.m.toFixed(2) + '</td><td>' + (t.p.length ? t.p.map(p => pEsc(p.num) + ' (' + TRF.f2(p.desde) + ' al ' + TRF.f2(p.hasta) + ', ' + S(p.total) + ')').join('<br>') : '<b>Sin planilla</b>') + '</td></tr>').join('') + '</tbody></table></div>' : '') : '') + '</div>';
+  }).join('') || (R.length ? '<div class="pcard">Nadie coincide con esta búsqueda o filtro.</div>' : '');
+}
+function tDetalle(i) { const w = T_LISTA[i].w; T_ABIERTO.has(w) ? T_ABIERTO.delete(w) : T_ABIERTO.add(w); tPintar(); }
+async function tCopiar(i, b) { try { await navigator.clipboard.writeText(TRF.mensaje(T_LISTA[i])); b.textContent = 'Copiado'; } catch (e) { T_ABIERTO.add(T_LISTA[i].w); tPintar(); } }
 
 // Devuelve [desde, hasta] del periodo que contiene la fecha, según el modo.
 function pPeriodo(modo, iso) {
@@ -980,6 +1091,7 @@ async function pCargar() {
 function pRecibir(d) {
   P_DATA = d; P_ROL = d.rol; $('pMsg').textContent = '';
   $('pQuien').textContent = '👤 ' + (P_ROLES[d.rol] || d.rol);
+  $('pTabs').classList.toggle('hidden', d.rol !== 'RRHH');
   $('pBtnReset').classList.toggle('hidden', d.rol !== 'RRHH'); $('pBtnAprobar').classList.toggle('hidden', d.rol !== 'RRHH');
   $('pHintFaltan').textContent = d.rol === 'RRHH' ? 'Toca × si esa persona ya no trabaja aquí (deja de aparecer).' : '';
   pPintar();
