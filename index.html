@@ -66,13 +66,13 @@
 
   <div id="idBox">
     <div class="sec">Ingresa tu DNI</div>
-    <div class="fila2"><div><label for="idDni">DNI / C.E.</label><input id="idDni" inputmode="numeric" maxlength="12" placeholder="Número de documento"></div>
-    <div><label for="idCel">4 últimos dígitos de tu celular</label><input id="idCel" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" onkeydown="if(event.key==='Enter')idEntrar()"></div></div>
+    <input id="idDni" aria-label="DNI o C.E." inputmode="numeric" maxlength="12" placeholder="Número de documento" onkeydown="if(event.key==='Enter')idEntrar()">
     <button type="button" class="btn btn-blue" id="idBtn" onclick="idEntrar()">Traer mis datos</button>
     <div class="aviso" id="idMsg"></div>
     <div class="hint">¿Eres nuevo o no salen tus datos? Llénalos abajo como siempre.</div>
   </div>
-  <div id="idOk" class="hidden"><div class="idcard"><div id="idNom"></div><div id="idDet"></div><button type="button" onclick="idSalir()">No soy yo</button></div><div id="idAlertas"></div></div>
+  <div id="idOk" class="hidden"><div class="idcard"><div id="idNom"></div><div id="idDet"></div><button type="button" onclick="idSalir()">No soy yo</button></div>
+    <div id="idCelBox" class="hidden"><label for="idCel">Para usar tu firma registrada y ver tus pendientes, escribe los 4 últimos dígitos de tu celular (opcional)</label><div class="fila2"><input id="idCel" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" onkeydown="if(event.key==='Enter')idCelular()"><button type="button" class="btn btn-sec" id="idCelBtn" style="margin-top:4px" onclick="idCelular()">Validar</button></div><div class="aviso" id="idCelMsg"></div></div><div id="idAlertas"></div></div>
 
   <div id="bloqEmpresa">
   <div class="sec">1. Empresa</div>
@@ -765,23 +765,31 @@ function firmaRecortada() {
 // ---------- Identificación por DNI ----------
 let ID = null, FIRMA_REG = null, FIRMA_USO = null;
 async function idEntrar() {
-  const dni = $('idDni').value.trim().toUpperCase(), cel = $('idCel').value.trim(), m = $('idMsg'); m.textContent = '';
+  const dni = $('idDni').value.trim().toUpperCase(), m = $('idMsg'); m.textContent = '';
   if (!/^[0-9A-Z]{8,12}$/.test(dni)) return m.textContent = 'Escribe tu DNI completo.';
-  if (!/^[0-9]{4}$/.test(cel)) return m.textContent = 'Escribe los 4 últimos dígitos de tu celular.';
   $('idBtn').disabled = true; $('idBtn').textContent = 'Buscando…';
   try {
-    const d = await api('trabajador_datos', { p_dni: dni, p_cel4: cel });
-    if (d.error) return m.textContent = d.error;
-    ID = { dni, cel };
-    $('nombre').value = d.nombre; $('dni').value = d.dni; if (d.area) $('area').value = d.area;
-    EMP_FIJA = d.empresa || null; if (d.empresa) elegirEmpresa(d.empresa); if (d.cargo) elegirCargo(d.cargo);
+    const d = await api('trabajador_basico', { p_dni: dni });
+    if (d.error) { $('dni').value = dni; guardar(); revisarEmpresa(); return m.textContent = d.error; }
+    ID = { dni, cel: null }; FIRMA_REG = null; FIRMA_USO = null;
+    $('nombre').value = d.nombre; $('dni').value = d.dni;
+    EMP_FIJA = d.empresa || null; if (d.empresa) elegirEmpresa(d.empresa); if (d.cargo) elegirCargo(d.cargo); guardar();
     $('idNom').textContent = d.nombre; $('idDet').textContent = 'DNI ' + d.dni + (d.empresa ? ' · ' + CFG.empresas[d.empresa] : '');
-    $('idBox').classList.add('hidden'); $('idOk').classList.remove('hidden'); $('bloqDatos').classList.add('hidden'); $('bloqEmpresa').classList.toggle('hidden', !!d.empresa);
-    idAlertas(d); $('idCel').value = '';
-    FIRMA_REG = null; FIRMA_USO = null;
-    if (d.firma) { const im = new Image(); im.onload = () => { FIRMA_REG = { src: d.firma, w: im.naturalWidth, h: im.naturalHeight }; $('regImg').src = d.firma; $('regBox').classList.remove('hidden'); }; im.src = d.firma; }
+    $('idBox').classList.add('hidden'); $('idOk').classList.remove('hidden'); $('bloqDatos').classList.add('hidden'); $('bloqEmpresa').classList.toggle('hidden', !!d.empresa); $('idCelBox').classList.toggle('hidden', !d.cel);
   } catch (e) { m.textContent = e.message; }
   finally { $('idBtn').disabled = false; $('idBtn').textContent = 'Traer mis datos'; }
+}
+async function idCelular() {
+  const cel = $('idCel').value.trim(), m = $('idCelMsg'); m.textContent = '';
+  if (!/^[0-9]{4}$/.test(cel)) return m.textContent = 'Escribe los 4 últimos dígitos.';
+  $('idCelBtn').disabled = true;
+  try {
+    const d = await api('trabajador_datos', { p_dni: ID.dni, p_cel4: cel });
+    if (d.error) return m.textContent = d.error.replace('llena tus datos abajo', 'sigue y firma con el dedo');
+    ID.cel = cel; $('idCel').value = ''; $('idCelBox').classList.add('hidden'); idAlertas(d);
+    if (d.firma) { const im = new Image(); im.onload = () => { FIRMA_REG = { src: d.firma, w: im.naturalWidth, h: im.naturalHeight }; $('regImg').src = d.firma; $('regBox').classList.remove('hidden'); }; im.src = d.firma; }
+  } catch (e) { m.textContent = e.message; }
+  finally { $('idCelBtn').disabled = false; }
 }
 function idAlertas(d) {
   let h = '';
@@ -797,7 +805,7 @@ function idAlertas(d) {
 function idSalir() {
   ID = FIRMA_REG = FIRMA_USO = null; EMP_FIJA = null; ['nombre', 'dni'].forEach(k => $(k).value = ''); empresa = ''; cargo = '';
   ['US', 'USDL'].forEach(k => $('b' + k).classList.remove('sel', 'bloq')); CFG.cargos.forEach(k => $('c' + k).classList.remove('sel')); $('empNota').textContent = '';
-  ['idBox', 'bloqDatos', 'bloqEmpresa', 'dibBox', 'regBtn'].forEach(k => $(k).classList.remove('hidden')); ['idOk', 'regBox', 'regVista'].forEach(k => $(k).classList.add('hidden'));
+  ['idBox', 'bloqDatos', 'bloqEmpresa', 'dibBox', 'regBtn'].forEach(k => $(k).classList.remove('hidden')); ['idOk', 'idCelBox', 'regBox', 'regVista'].forEach(k => $(k).classList.add('hidden'));
   $('idDni').value = ''; $('idAlertas').innerHTML = ''; $('regImg').removeAttribute('src'); $('declaracion').checked = false; guardar(); prepararCanvas();
 }
 function usarFirmaReg(si) {
@@ -931,7 +939,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     <div id="pApp" class="hidden">
       <div class="pbar hidden" id="pTabs" style="margin-bottom:12px"><button id="tabPl" class="pprim" onclick="tVer(false)">📋 Planillas</button><button id="tabTr" onclick="tVer(true)">💸 Transferencias</button><button id="tabCe" onclick="cVer()">📱 Celulares</button></div>
-      <div id="pCel" class="hidden"><div class="pcard"><b>Celulares del personal</b><div class="hint">Con el celular y el nombre verificado, el trabajador trae sus datos y su firma con su DNI y los 4 últimos dígitos. WhatsApp abre directo su chat.</div><div class="aviso" id="cMsg"></div><div style="overflow-x:auto"><table class="pt"><thead><tr><th>Trabajador</th><th>Celular</th><th>¿Puede usar su DNI?</th></tr></thead><tbody id="cTabla"></tbody></table></div></div></div>
+      <div id="pCel" class="hidden"><div class="pcard"><b>Celulares del personal</b><div class="hint">Con el nombre verificado, al trabajador le salen sus datos con su DNI. Si además cargas su celular, puede usar su firma registrada y ver sus pendientes. WhatsApp abre directo su chat.</div><div class="aviso" id="cMsg"></div><div style="overflow-x:auto"><table class="pt"><thead><tr><th>Trabajador</th><th>Celular</th><th>¿Puede usar su DNI?</th></tr></thead><tbody id="cTabla"></tbody></table></div></div></div>
       <div id="pTransf" class="hidden">
         <div class="pcard"><div class="pbar"><b style="flex:1">Transferencias BCP y planillas</b><input type="search" id="tBuscar" placeholder="🔍 Buscar trabajador o destino" oninput="tPintar()" style="max-width:260px"><button onclick="tCargar()">↻ Actualizar</button></div><div class="hint" id="tInfo"></div><div class="aviso" id="tMsg"></div></div>
         <div class="kpis" id="tKpi"></div><div class="pbar" id="tFil" style="margin-bottom:12px"></div><div id="tLista"></div>
@@ -1117,8 +1125,8 @@ async function cCargar() {
   try { C_LISTA = (await papi('panel_personal', {})).personal; cPintar(); } catch (e) { $('cMsg').textContent = e.message; }
 }
 function cPintar() {
-  $('cTabla').innerHTML = C_LISTA.map((p, i) => { const f = [!p.celular && 'falta celular', !p.verificado && 'falta verificar su nombre', p.bloqueado && 'bloqueado 1 hora por intentos'].filter(Boolean);
-    return '<tr><td><b>' + pEsc(p.nombre) + '</b><br><span class="chip">' + pEsc(p.cargo) + '</span> <span class="chip">' + pEsc(p.empresa || '') + '</span></td><td><input type="tel" inputmode="numeric" maxlength="15" aria-label="Celular de ' + pEsc(p.nombre) + '" value="' + pEsc(p.celular || '') + '" placeholder="9XXXXXXXX" style="width:130px;margin:0" onchange="cGuardar(' + i + ',this)"></td><td>' + (f.length ? '<span class="warn">No: ' + f.join(', ') + '</span>' : '<span class="okv">✔ Sí' + (p.firma ? '' : ' (sin firma registrada)') + '</span>') + '</td></tr>'; }).join('');
+  $('cTabla').innerHTML = C_LISTA.map((p, i) => { const no = !p.verificado, f = no ? 'No: falta verificar su nombre' : p.bloqueado ? 'Sí. Firma registrada bloqueada 1 hora por intentos' : !p.celular ? 'Sí. Para firma registrada falta el celular' : 'Sí, con firma registrada';
+    return '<tr><td><b>' + pEsc(p.nombre) + '</b><br><span class="chip">' + pEsc(p.cargo) + '</span> <span class="chip">' + pEsc(p.empresa || '') + '</span></td><td><input type="tel" inputmode="numeric" maxlength="15" aria-label="Celular de ' + pEsc(p.nombre) + '" value="' + pEsc(p.celular || '') + '" placeholder="9XXXXXXXX" style="width:130px;margin:0" onchange="cGuardar(' + i + ',this)"></td><td>' + '<span class="' + (no ? 'warn' : 'okv') + '">' + f + '</span>' + '</td></tr>'; }).join('');
 }
 async function cGuardar(i, el) {
   $('cMsg').textContent = 'Guardando…';
