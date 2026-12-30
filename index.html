@@ -647,7 +647,7 @@ function construirPdfF025(jsPDF, p) {
 if (typeof module !== 'undefined') module.exports = { construirPdfF025 };
 </script>
 <script>
-const CFG = { maxPorDia: 40, maxDiasAtras: 45, cargos: ['CONDUCTOR','AUXILIAR'], empresas: { US: 'UNIONSTAR OPERADOR LOGÍSTICO', USDL: 'UNIÓN STAR DISTRIBUIDORA LOGÍSTICA S.A.C.' }, hoy: '' };
+const CFG = { maxPorDia: 45, maxDiasAtras: 45, cargos: ['CONDUCTOR','AUXILIAR'], empresas: { US: 'UNIONSTAR OPERADOR LOGÍSTICO', USDL: 'UNIÓN STAR DISTRIBUIDORA LOGÍSTICA S.A.C.' }, hoy: '' };
 const SB_URL = 'https://hqqgjxhacjfgejrpijkb.supabase.co', SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhxcWdqeGhhY2pmZ2VqcnBpamtiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI4OTg0MzksImV4cCI6MjA3ODQ3NDQzOX0.zzcgZMHZpdsSnmCtKTHyFtny6q1Eci2Nb_Drqrm82UI';
 async function api(fn, body) {
   let r;
